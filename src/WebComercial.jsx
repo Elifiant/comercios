@@ -61,10 +61,13 @@ export default function WebComercial() {
   const normalizarTexto = texto => String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es").trim();
   const categoriasOficios = [
     { nombre: "Todos", icono: "🧰", terminos: [] },
-    { nombre: "Electricistas", icono: "⚡", terminos: ["electric", "instalaciones electricas"] },
+    { nombre: "Electricistas / Iluminación", icono: "⚡", terminos: ["electric", "iluminacion"] },
+    { nombre: "Ceramistas", icono: "🔲", terminos: ["ceramist", "ceramic", "porcelanato"] },
     { nombre: "Plomeros", icono: "🚰", terminos: ["plomer", "fontaner", "gasfiter"] },
     { nombre: "Albañiles", icono: "🧱", terminos: ["albanil", "albaniler", "construccion"] },
-    { nombre: "Aires acondicionados", icono: "❄️", terminos: ["aire acondicionado", "aires acondicionados", "refrigeracion", "climatizacion", "split"] },
+    { nombre: "Aires acondicionados", icono: "❄️", terminos: ["aire acondicionado", "aires acondicionados", "climatizacion", "split"] },
+    { nombre: "Técnicos en refrigeración", icono: "🧊", terminos: ["refrigeracion", "heladeras", "freezer"] },
+    { nombre: "Técnicos en electrodomésticos", icono: "🔌", terminos: ["electrodomestic"] },
     { nombre: "Gasistas", icono: "🔥", terminos: ["gasista", "instalaciones de gas"] },
     { nombre: "Pintores", icono: "🎨", terminos: ["pintor", "pintura"] },
     { nombre: "Cerrajeros", icono: "🔑", terminos: ["cerrajer"] },
@@ -113,11 +116,12 @@ export default function WebComercial() {
     lanus: ["avellaneda", "quilmes", "lomas de zamora"],
     "almirante brown": ["quilmes", "lomas de zamora", "florencio varela"]
   };
+  const tipoDivision = provinciaDirectorioORC === "Buenos Aires" ? "Partido" : provinciaDirectorioORC === "Ciudad Autónoma de Buenos Aires" ? "Comuna" : "Departamento";
   const zonaBuscada = normalizarTexto(filtroLocalidad);
   // Solo partidos, departamentos y comunas.
   const zonasDeProvincia = provinciaDirectorioORC
     ? departamentosDirectorioORC.map(nombre => [
-        nombre, nombre, "Division"
+        nombre, nombre, tipoDivision
       ])
     : zonasConocidas.filter(([, , tipo]) => tipo === "Partido");
 
@@ -296,6 +300,8 @@ export default function WebComercial() {
             -webkit-text-fill-color: #64748b !important;
             opacity: 1;
           }
+          .orc-directorio .orc-filtros, .orc-directorio .orc-filtros label, .orc-directorio .orc-filtros legend, .orc-directorio .orc-filtros > div:first-child { color: #0f172a !important; -webkit-text-fill-color: #0f172a; }
+          .orc-directorio .orc-filtros select { color: #0f172a !important; -webkit-text-fill-color: #0f172a; }
           @media (prefers-color-scheme: dark) {
             .orc-directorio { background: #0f172a !important; color: #f8fafc !important; }
             .orc-directorio .orc-tarjeta-profesional { background: #1e293b !important; border-color: #475569 !important; color: #f8fafc !important; }
@@ -311,7 +317,7 @@ export default function WebComercial() {
             <h1 style={{ fontSize: "clamp(27px,5vw,42px)", margin: "12px 0" }}>Encontrá un profesional para tu trabajo</h1>
             <p style={{ fontSize: 16, lineHeight: 1.6, margin: 0 }}>Elegí un oficio y una localidad. Contactá por WhatsApp, sin registrarte ni compartir tu ubicación.</p>
           </div>
-          <section style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 20, padding: "22px", margin: "20px 0", boxShadow: "0 8px 25px rgba(15,23,42,.04)" }}>
+          <section className="orc-filtros" style={{ color: "#0f172a", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 20, padding: "22px", margin: "20px 0", boxShadow: "0 8px 25px rgba(15,23,42,.04)" }}>
             <div style={{ fontWeight: 850, fontSize: 17, marginBottom: 13 }}>1. ¿Qué oficio necesitás?</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 9, marginBottom: 25 }}>
               {categoriasOficios.map(categoria => {
@@ -330,9 +336,9 @@ export default function WebComercial() {
                   {provinciasGeograficasORC.map(p => <option key={p} value={p}>{p}</option>)}
                 </select>
               </label>
-              {provinciaDirectorioORC && <label style={{ display: "grid", gap: 6, fontWeight: 800 }}>Partido / Departamento / Comuna
+              {provinciaDirectorioORC && <label style={{ display: "grid", gap: 6, fontWeight: 800 }}>{tipoDivision}
                 <select value={departamentoDirectorioORC} onChange={e => { setDepartamentoDirectorioORC(e.target.value); setFiltroLocalidad(""); setZonaSeleccionada(null); }} style={{ padding: 13, fontSize: 16, borderRadius: 10, background: "#fff", color: "#0f172a", colorScheme: "light" }}>
-                  <option value="">Elegí una división</option>
+                  <option value="">{`Elegí ${tipoDivision === "Comuna" ? "una" : "un"} ${tipoDivision.toLocaleLowerCase("es")}`}</option>
                   {departamentosDirectorioORC.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </label>}
@@ -353,7 +359,7 @@ export default function WebComercial() {
                 ))}
               </div>
             )}
-            {zonaActiva && <p style={{ color: "#166534", fontSize: 13, margin: "8px 0 0" }}>✓ {zonaActiva[2] === "Partido" ? "Partido" : "Localidad"}: {zonaActiva[0]} · Cobertura por partido: {zonaActiva[1]}</p>}
+            {zonaActiva && <p style={{ color: "#166534", fontSize: 13, margin: "8px 0 0" }}>✓ {zonaActiva[2]}: {zonaActiva[0]} · Cobertura por partido: {zonaActiva[1]}</p>}
             {zonaBuscada.length >= 2 && !zonaActiva && sugerenciasZona.length === 0 && <p style={{ color: "#64748b", fontSize: 13 }}>No está en el catálogo inicial. Probá escribir el nombre completo del partido.</p>}
             <fieldset style={{ border: 0, padding: 0, margin: "18px 0 0", minWidth: 0 }}>
                <legend style={{ fontWeight: 800, marginBottom: 10 }}>Amplitud de la búsqueda</legend>
