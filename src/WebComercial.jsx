@@ -543,6 +543,15 @@ export default function WebComercial() {
 
       {/* HERO */}
       <main>
+        {/* CLUB ORC: acceso destacado */}
+        <section aria-labelledby="club-orc-titulo" style={{ padding: "24px 18px 0", background: "#f8fbff", boxSizing: "border-box" }}>
+          <div style={{ maxWidth: "1120px", margin: "0 auto", padding: "clamp(20px,4vw,36px)", boxSizing: "border-box", background: "#eaf3ed", border: "1px solid #d0e3d5", borderRadius: 22, textAlign: "center", color: "#173d2d", colorScheme: "light" }}>
+            <h2 id="club-orc-titulo" style={{ fontSize: "clamp(30px,5vw,44px)", fontWeight: 900, letterSpacing: "-1px", margin: "0 0 12px", color: "#173d2d" }}>CLUB <span style={{ color: "#39834d" }}>ORC</span></h2>
+            <p style={{ fontSize: "clamp(17px,2.5vw,21px)", fontWeight: 700, lineHeight: 1.4, margin: "0 0 10px", color: "#173d2d" }}>Ofertas especiales y beneficios exclusivos para vos</p>
+            <p style={{ fontSize: 15, lineHeight: 1.5, margin: "0 0 20px", color: "#365747" }}>Sumate gratis y descubrí los beneficios de pertenecer al Club.</p>
+            <a href={`https://club.rutacomercios.com/${(() => { const ref = new URLSearchParams(window.location.search).get("ref"); return ref ? `?ref=${encodeURIComponent(ref)}` : ""; })()}`} style={{ display: "block", maxWidth: 480, margin: "0 auto", padding: "16px 12px", boxSizing: "border-box", borderRadius: 12, background: "#2e6741", color: "#ffffff", WebkitTextFillColor: "#ffffff", textDecoration: "none", fontSize: 16, fontWeight: 900 }}>REGISTRARME / INGRESAR</a>
+          </div>
+        </section>
                  {/* SOLUCIONES: CATÁLOGO INTERACTIVO */}
          <section id="soluciones" className="rc-soluciones" style={{ padding: "38px 18px 48px", background: "linear-gradient(180deg,#f8fbff 0%,#f1f5f9 100%)", boxSizing: "border-box" }}>
            <style>{`
