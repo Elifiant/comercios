@@ -1,6 +1,49 @@
 import React, { useState, useEffect } from "react";
 import { provinciasGeograficasORC, departamentosGeograficosORC, zonaGeograficaORC, normalizarGeografiaORC } from "./geografiaORC";
 
+const cargarCoberturaCompactaORC = departamentosGeograficosORC
+
+// Paso 40.556: resumen visual; no modifica las zonas guardadas ni los filtros.
+const cacheCoberturaCompactaORC = new Map()
+const normalizarCoberturaCompactaORC = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+function catalogoCoberturaCompactaORC(provincia) {
+  if (!cacheCoberturaCompactaORC.has(provincia)) {
+    const consulta = Promise.resolve().then(() => cargarCoberturaCompactaORC(provincia)).catch(() => { cacheCoberturaCompactaORC.delete(provincia); return [] })
+    cacheCoberturaCompactaORC.set(provincia, consulta)
+  }
+  return cacheCoberturaCompactaORC.get(provincia)
+}
+function ZonasCompactasORC({ valor, vacio = 'Localidad no indicada' }) {
+  const [catalogos, setCatalogos] = useState({})
+  const [abiertas, setAbiertas] = useState({})
+  const grupos = new Map()
+  for (const zona of String(valor || '').split(/[,;\n]+/).map(z => z.trim()).filter(Boolean)) {
+    const m = zona.match(/^(.+?)\s*\(([^()]+)\)$/)
+    const provincia = m ? m[2].trim() : 'Buenos Aires'
+    const nombre = m ? m[1].trim() : zona
+    if (!grupos.has(provincia)) grupos.set(provincia, [])
+    const lista = grupos.get(provincia)
+    if (!lista.some(n => normalizarCoberturaCompactaORC(n) === normalizarCoberturaCompactaORC(nombre))) lista.push(nombre)
+  }
+  const clave = JSON.stringify([...grupos.keys()])
+  useEffect(() => {
+    let vivo = true
+    Promise.all(JSON.parse(clave).map(async p => [p, await catalogoCoberturaCompactaORC(p)])).then(pares => { if (vivo) setCatalogos(Object.fromEntries(pares)) })
+    return () => { vivo = false }
+  }, [clave])
+  if (!grupos.size) return <span>{vacio}</span>
+  return <span style={{display:'block',overflowWrap:'anywhere'}}>{[...grupos].map(([provincia, nombres]) => {
+    const catalogo = catalogos[provincia] || []
+    const elegidos = new Set(nombres.map(normalizarCoberturaCompactaORC))
+    const completa = catalogo.length > 0 && catalogo.every(n => elegidos.has(normalizarCoberturaCompactaORC(n)))
+    const caba = normalizarCoberturaCompactaORC(provincia) === 'ciudad autonoma de buenos aires'
+    const tipo = provincia === 'Buenos Aires' ? 'partidos' : caba ? 'comunas' : 'departamentos'
+    const singular = provincia === 'Buenos Aires' ? 'partido' : caba ? 'comuna' : 'departamento'
+    const restantes = nombres.length - 3
+    return <span key={provincia} style={{display:'block',marginTop:3}}>{completa ? (caba ? 'Toda la Ciudad Autónoma de Buenos Aires' : `Toda la provincia de ${provincia}`) : <><strong>{provincia}: </strong>{(abiertas[provincia] ? nombres : nombres.slice(0,3)).join(', ')}{restantes > 0 && <> <button type="button" aria-expanded={!!abiertas[provincia]} onClick={() => setAbiertas(a => ({...a,[provincia]:!a[provincia]}))} style={{display:'inline',width:'auto',minHeight:0,padding:'2px 4px',margin:0,border:0,background:'transparent',color:'inherit',font:'inherit',textDecoration:'underline',cursor:'pointer'}}>{abiertas[provincia] ? 'Ver menos ▲' : `+${restantes} ${restantes === 1 ? singular : tipo} más ▼`}</button></>}</>}</span>
+  })}</span>
+}
+
 export default function WebComercial() {
   const [faqAbierta, setFaqAbierta] = useState(null);
   const [solucionActiva, setSolucionActiva] = useState(0);
@@ -409,7 +452,7 @@ export default function WebComercial() {
                         <div className="orc-oficio" style={{ color: "#6d28d9", fontWeight: 800, fontSize: 14 }}>{especialidades.join(" · ") || "Oficios y servicios"}</div>
                       </div>
                     </div>
-                    <div className="orc-zonas" style={{ color: "#475569", fontSize: 14 }}>📍 Zonas publicadas: <strong>{profesional.localidad || "No informada"}</strong></div>
+                    <div className="orc-zonas" style={{ color: "#475569", fontSize: 14 }}>📍 Zonas publicadas: <ZonasCompactasORC valor={profesional.localidad} vacio="No informada"/></div>
                     {zona === 0 && (zonaBuscada || departamentoDirectorioORC) && <div style={{ padding: "9px 11px", borderRadius: 10, background: "#f0fdf4", color: "#166534", fontSize: 13, fontWeight: 750 }}>✓ Atiende el partido correspondiente a tu búsqueda</div>}
                     {zona > 0 && (zonaBuscada || departamentoDirectorioORC) && <div style={{ padding: "9px 11px", borderRadius: 10, background: "#fffbeb", color: "#92400e", fontSize: 13, fontWeight: 750 }}>📍 {zona === 1 ? "Partido vecino" : "Otra zona"} · Consultá si atiende en {filtroLocalidad.trim()}</div>}
                     {numero ? <a href={`https://wa.me/${numero}?text=${encodeURIComponent(`Hola, te encontré en ORC Oficios. Quisiera consultar por un trabajo${filtroLocalidad.trim() ? ` en ${filtroLocalidad.trim()}` : ""}. ¿Atendés esa zona?`)}`} target="_blank" rel="noopener noreferrer" style={{ display: "block", marginTop: "auto", padding: "13px 16px", background: "#16a34a", color: "white", borderRadius: 11, fontWeight: 900, textDecoration: "none", textAlign: "center" }}>💬 Consultar por WhatsApp</a> : <div style={{ marginTop: "auto", padding: 12, color: "#64748b", background: "#f8fafc", borderRadius: 10, fontSize: 13 }}>Sin WhatsApp publicado</div>}
