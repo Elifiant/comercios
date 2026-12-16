@@ -11,6 +11,8 @@ export default function AdminClientes() {
   const [tituloAsignacion, setTituloAsignacion] = useState("➕ Asignar Nuevo Preventista");
   const [preventistas, setPreventistas] = useState([]);
   const [cargando, setCargando] = useState(true);
+  const [cambioEstadoPreventistaId, setCambioEstadoPreventistaId] = useState(null);
+  const cambioEstadoPreventistaRef = useRef(false);
   const [mostrarModalEmpresa, setMostrarModalEmpresa] = useState(false);
   const [mostrarPlanesAbonos, setMostrarPlanesAbonos] = useState(false);
   
@@ -258,22 +260,44 @@ export default function AdminClientes() {
     }
   };
 
-  const eliminarPreventistaDirecto = async (prevObj) => {
-    const nombrePrev = prevObj.nombre || prevObj.email || "este preventista";
-    const confirma = window.confirm(`¿Seguro que deseas eliminar al preventista "${nombrePrev}"?`);
-    if (!confirma) return;
+  // Los perfiles históricos se conservan. El servidor valida rol, empresa y cupo.
+  const perteneceEmpresa = (perfil, nombre) => {
+    const empresa = empresasRegistros.find(e => e.nombre === nombre);
+    if (perfil.empresa_id) return !!empresa?.id && perfil.empresa_id === empresa.id;
+    // Mostrar registros anteriores sin UUID, pero no permitir cambios de estado ambiguos.
+    return (perfil.empresa || "").toLowerCase() === (nombre || "").toLowerCase();
+  };
+
+  const cambiarEstadoPreventista = async (prevObj) => {
+    if (cambioEstadoPreventistaRef.current) return;
+    const empresa = empresasRegistros.find(e => e.nombre === empresaDetalleModal);
+    if (!prevObj?.id || prevObj.rol !== "preventista" || !empresa?.id || prevObj.empresa_id !== empresa.id) {
+      return alert("No se pudo identificar de forma segura al preventista y su empresa. Revisá el perfil.");
+    }
+    const nuevoActivo = prevObj.activo === false;
+    const nombre = prevObj.nombre || prevObj.email || "este preventista";
+    const mensaje = nuevoActivo
+      ? `¿Reactivar a "${nombre}"? Se comprobará que haya un cupo disponible.`
+      : `¿Dar de baja a "${nombre}"? Se deshabilitará su acceso operativo y se liberará su cupo. No se borrarán sus ventas, visitas ni datos históricos.`;
+    if (!window.confirm(mensaje)) return;
+    cambioEstadoPreventistaRef.current = true;
+    setCambioEstadoPreventistaId(prevObj.id);
     try {
-      if (prevObj.id) {
-        const { error } = await supabase.from("perfiles").delete().eq("id", prevObj.id);
-        if (error) throw error;
-      } else if (prevObj.email) {
-        const { error } = await supabase.from("perfiles").delete().eq("email", prevObj.email);
-        if (error) throw error;
-      }
-      setPreventistas(prev => prev.filter(p => (p.id ? p.id !== prevObj.id : p.email !== prevObj.email)));
-      alert(`Preventista "${nombrePrev}" eliminado con éxito.`);
+      const { data, error } = await supabase.rpc("rc_superadmin_estado_preventista", {
+        p_empresa_id: empresa.id,
+        p_perfil_id: prevObj.id,
+        p_activo: nuevoActivo
+      });
+      if (error) throw error;
+      if (data !== nuevoActivo) throw new Error("Supabase no confirmó el nuevo estado del perfil.");
+      setPreventistas(prev => prev.map(p => p.id === prevObj.id ? { ...p, activo: nuevoActivo } : p));
+      await cargarDatos();
+      alert(nuevoActivo ? `Preventista "${nombre}" reactivado.` : `Preventista "${nombre}" dado de baja. Su historial se conserva.`);
     } catch (err) {
-      alert("Error al eliminar preventista: " + (err.message || "Error desconocido"));
+      alert("No se confirmó el cambio de estado. Revisá el listado antes de repetir: " + (err.message || "Error desconocido"));
+    } finally {
+      cambioEstadoPreventistaRef.current = false;
+      setCambioEstadoPreventistaId(null);
     }
   };
 
@@ -737,8 +761,8 @@ export default function AdminClientes() {
       }
       if (esReduccion) {
         const preventistasAsignados = preventistas.filter(p =>
-          (p.empresa || "").toLowerCase() === (empresaPago || "").toLowerCase() &&
-          p.rol === "preventista"
+          perteneceEmpresa(p, empresaPago) &&
+          p.rol === "preventista" && p.activo !== false
         ).length;
         if (cupoResultante < preventistasAsignados) {
           throw new Error(`No es posible reducir el cupo a ${cupoResultante}. Actualmente hay ${preventistasAsignados} preventistas asignados.`);
@@ -847,7 +871,7 @@ export default function AdminClientes() {
         const empresaDB = empresasRegistros.find(e => e.nombre === empresaSeleccionada);
         const cupo = Number(empresaDB?.cupo_preventistas ?? tarifasMap[empresaSeleccionada]?.cupo ?? 0);
         const asignados = preventistas.filter(p =>
-          (p.empresa || "").toLowerCase() === (empresaSeleccionada || "").toLowerCase() &&
+          perteneceEmpresa(p, empresaSeleccionada) &&
           p.rol === "preventista" && p.activo !== false
         ).length;
         if (asignados >= cupo) {
@@ -1255,7 +1279,7 @@ export default function AdminClientes() {
                 const t = tarifasMap[emp] || {};
                 const cInfoRaw = diasCorteMap[emp] || {};
                 
-                const prevsCount = preventistas.filter(p => (p.empresa || "").toLowerCase() === emp.toLowerCase() && p.rol === "preventista").length;
+                const prevsCount = preventistas.filter(p => perteneceEmpresa(p, emp) && p.rol === "preventista" && p.activo !== false).length;
                 const empresaDB = empresasRegistros.find(e => e.nombre === emp);
                 const contratosVigentes = contratosTabla[empresaDB?.id] || [];
                 const reparto = contratosVigentes.find(c => tipoContrato(c.plan_nombre) === "Repartos");
@@ -1472,7 +1496,7 @@ export default function AdminClientes() {
                       <div style={{ display: "flex", gap: "8px" }}>
                         <button onClick={() => setModalResetClave({ usuario: sup, nuevoPass: "" })} style={{ backgroundColor: "#e0f2fe", color: "#0369a1", border: "none", padding: "6px 10px", borderRadius: "6px", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>🔑 Reset Clave</button>
                         <button onClick={() => setModalCambiarEmail({ usuario: sup, nuevoEmail: sup.email || "" })} style={{ backgroundColor: "#f1f5f9", color: "#475569", border: "none", padding: "6px 10px", borderRadius: "6px", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>✉️ Email</button>
-                        <button onClick={() => eliminarPreventista(sup.id)} style={{ backgroundColor: "#fee2e2", color: "#dc2626", border: "none", padding: "6px 10px", borderRadius: "6px", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>🗑️ Borrar</button>
+
                       </div>
                     </div>
                   ))
@@ -1487,7 +1511,7 @@ export default function AdminClientes() {
                       🚶 PREVENTISTAS EN CALLE
                     </h4>
                     <span style={{ fontSize: "12px", color: "#64748b" }}>
-                      {preventistas.filter(p => p.empresa === empresaDetalleModal && p.rol === "preventista").length} activos en zona
+                      {preventistas.filter(p => perteneceEmpresa(p, empresaDetalleModal) && p.rol === "preventista" && p.activo !== false).length} activos en zona
                     </span>
                   </div>
                   <button onClick={() => { setEmpresaSeleccionada(empresaDetalleModal); setNuevoRolEmpleado("preventista"); setNuevoNombre(""); setNuevoEmail(""); setNuevoPassword(""); setMostrarModalPreventista(true); }} style={{ backgroundColor: "#2563eb", color: "#fff", border: "none", padding: "6px 12px", borderRadius: "6px", fontSize: "12px", fontWeight: "700", cursor: "pointer" }}>
@@ -1496,12 +1520,12 @@ export default function AdminClientes() {
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  {preventistas.filter(p => p.empresa === empresaDetalleModal && p.rol === "preventista").length === 0 ? (
+                  {preventistas.filter(p => perteneceEmpresa(p, empresaDetalleModal) && p.rol === "preventista").length === 0 ? (
                     <div style={{ padding: "12px", textAlign: "center", color: "#94a3b8", fontSize: "13px", backgroundColor: "#fff", borderRadius: "8px", border: "1px dashed #cbd5e1" }}>
                       No hay preventistas registrados en esta empresa.
                     </div>
                   ) : (
-                    preventistas.filter(p => p.empresa === empresaDetalleModal && p.rol === "preventista").map(prev => (
+                    preventistas.filter(p => perteneceEmpresa(p, empresaDetalleModal) && p.rol === "preventista").map(prev => (
                       <div key={prev.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", backgroundColor: "#fff", padding: "10px 14px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
                         <div>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -1550,7 +1574,13 @@ export default function AdminClientes() {
                         <div style={{ display: "flex", gap: "6px" }}>
                           <button onClick={() => setModalResetClave({ usuario: prev, nuevoPass: "" })} style={{ backgroundColor: "#e0f2fe", color: "#0369a1", border: "none", padding: "4px 8px", borderRadius: "6px", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>🔑 Clave</button>
                           <button onClick={() => setModalCambiarEmail({ usuario: prev, nuevoEmail: prev.email || "" })} style={{ backgroundColor: "#f1f5f9", color: "#475569", border: "none", padding: "4px 8px", borderRadius: "6px", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>✉️ Email</button>
-                          <button onClick={() => eliminarPreventista(prev.id)} style={{ backgroundColor: "#fee2e2", color: "#dc2626", border: "none", padding: "4px 8px", borderRadius: "6px", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}>🗑️ Borrar</button>
+                          <button
+                            type="button"
+                            disabled={cambioEstadoPreventistaId !== null || !prev.empresa_id}
+                            title={!prev.empresa_id ? "El perfil no tiene una empresa vinculada de forma segura" : prev.activo === false ? "Reactivar si hay cupo" : "Dar de baja sin borrar el historial"}
+                            onClick={() => cambiarEstadoPreventista(prev)}
+                            style={{ backgroundColor: prev.activo === false ? "#dcfce7" : "#fee2e2", color: prev.activo === false ? "#166534" : "#b91c1c", border: "none", padding: "6px 10px", borderRadius: "6px", fontSize: "11px", fontWeight: "800", cursor: cambioEstadoPreventistaId !== null || !prev.empresa_id ? "not-allowed" : "pointer", opacity: cambioEstadoPreventistaId !== null || !prev.empresa_id ? 0.6 : 1, whiteSpace: "nowrap" }}
+                          >{cambioEstadoPreventistaId === prev.id ? "Guardando…" : prev.activo === false ? "Reactivar" : "Dar de baja"}</button>
                         </div>
                       </div>
                     ))
@@ -2093,8 +2123,8 @@ export default function AdminClientes() {
                     const cantidad = Math.abs(Number(cambioPreventistasPago) || 0);
                     const nuevo = tipoMovimientoPago === "ampliacion" ? actual + cantidad : Math.max(0, actual - cantidad);
                     const asignados = preventistas.filter(p =>
-                      (p.empresa || "").toLowerCase() === (empresaPago || "").toLowerCase() &&
-                      p.rol === "preventista"
+                      perteneceEmpresa(p, empresaPago) &&
+                      p.rol === "preventista" && p.activo !== false
                     ).length;
                     const reduccionInvalida = tipoMovimientoPago === "reduccion" && nuevo < asignados;
                     return (
@@ -2167,7 +2197,7 @@ export default function AdminClientes() {
                   const actual = Number(empresasRegistros.find(e => e.nombre === empresaPago)?.cupo_preventistas ?? tarifasMap[empresaPago]?.cupo ?? 0);
                   const cantidad = Math.abs(Number(cambioPreventistasPago) || 0);
                   const nuevo = tipoMovimientoPago === "reduccion" ? Math.max(0, actual - cantidad) : actual + cantidad;
-                  const asignados = preventistas.filter(p => (p.empresa || "").toLowerCase() === (empresaPago || "").toLowerCase() && p.rol === "preventista").length;
+                  const asignados = preventistas.filter(p => perteneceEmpresa(p, empresaPago) && p.rol === "preventista" && p.activo !== false).length;
                   const reduccionInvalida = tipoMovimientoPago === "reduccion" && nuevo < asignados;
                   const bloqueado = guardandoPago || reduccionInvalida;
                   return <button type="submit" disabled={bloqueado} style={{ backgroundColor: bloqueado ? "#475569" : "#059669", color: "#fff", border: "none", padding: "10px 18px", borderRadius: "8px", cursor: bloqueado ? "not-allowed" : "pointer", fontWeight: "800", opacity: bloqueado ? 0.8 : 1 }}>{guardandoPago ? "⏳ Registrando..." : reduccionInvalida ? "⚠️ Cupo inválido" : "✓ Registrar movimiento"}</button>;
